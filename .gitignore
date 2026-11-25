@@ -1,0 +1,15 @@
+photo_service/config.py
+*.db
+storage/
+photos/
+.venv/
+__pycache__/
+*.pyc
+
+# AI tooling and planning artifacts — local only, never committed
+_bmad/
+_bmad-output/
+.agents/
+.claude/
+notes/
+.github/agents/

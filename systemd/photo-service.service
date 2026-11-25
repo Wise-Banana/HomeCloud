@@ -1,0 +1,11 @@
+[Unit]
+Description=Personal Photo Service
+After=network-online.target tailscaled.service
+
+[Service]
+WorkingDirectory=<FILL_IN_PROJECT_PATH>
+ExecStart=/usr/bin/python3 -m photo_service.main
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

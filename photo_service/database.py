@@ -1,0 +1,39 @@
+from . import config
+from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime
+from sqlalchemy.orm import sessionmaker, Session
+from typing import Generator
+
+engine = create_engine(
+    f"sqlite:///{config.DB_PATH}",
+    connect_args={"check_same_thread": False},
+)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+metadata = MetaData()
+
+photos = Table(
+    "photos",
+    metadata,
+    Column("hash", Text, primary_key=True),
+    Column("original_filename", Text),
+    Column("mime_type", Text),
+    Column("file_size", Integer),
+    Column("uploaded_at", DateTime),
+    Column("taken_at", DateTime, nullable=True),
+    Column("latitude", Float, nullable=True),
+    Column("longitude", Float, nullable=True),
+    Column("thumbnail_path", Text, nullable=True),
+    Column("status", Text),
+)
+
+
+def create_tables() -> None:
+    metadata.create_all(engine)
+
+
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
