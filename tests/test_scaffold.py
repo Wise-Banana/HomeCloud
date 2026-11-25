@@ -1,14 +1,10 @@
 """
-Scaffold acceptance tests — verify all stub endpoints return HTTP 501
-and that the photos table is created with all 10 required columns.
+Scaffold acceptance tests — verify gallery/media/thumbnail stub endpoints return
+HTTP 501 and that the photos table is created with all 10 required columns.
+(Upload 501 test removed in Story 2 — endpoint is now implemented.)
 """
 import pytest
 from sqlalchemy import inspect
-
-
-def test_upload_returns_501(client):
-    response = client.post("/upload")
-    assert response.status_code == 501
 
 
 def test_gallery_returns_501(client):
