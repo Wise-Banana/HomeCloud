@@ -25,6 +25,66 @@ Google Photos compresses originals, runs machine learning on your library, and h
 
 ---
 
+## Product Requirements
+
+### Jobs to be done
+
+- Take a photo on my iPhone and have it backed up somewhere I control, without opening Google Photos.
+- Browse backed-up photos from any device on my private network without depending on a third-party service.
+- Build something real enough to show: a working service with tests, CI, and a clean public repo.
+- Learn FastAPI, systemd service management, and iOS Shortcuts integration through a project I actually use.
+
+### Key user journey
+
+> Out and about, Wi-Fi off, mobile data only. Open the gallery over Tailscale or fire the iOS Shortcut. Photo uploads, is deduplicated if already present, and appears in the gallery. I have a copy on my own hardware that Google does not.
+
+### Glossary
+
+| Term | Definition |
+|---|---|
+| **Tailscale** | A mesh VPN that creates a private network across devices without opening inbound ports on the home network |
+| **Tailnet** | The set of devices signed into the same Tailscale account |
+| **Tailscale address** | The stable private IP (`100.x.x.x`) Tailscale assigns each device; the service binds exclusively to this address |
+| **SHA-256 hash** | A fixed-length fingerprint of a file's contents, used to detect duplicates at ingest |
+| **Storage path** | The filesystem directory where uploaded files and thumbnails are written; set once in `config.py` |
+| **iOS Shortcut** | An automation built in the iOS Shortcuts app that sends an HTTP request; used to trigger an upload without opening a browser |
+
+### Functional requirements
+
+| ID | Requirement | Testable consequence |
+|---|---|---|
+| FR-1 | Browser upload form | A file submitted via the form appears in storage under its SHA-256-derived filename; response includes hash and stored/skipped status |
+| FR-2 | iOS Shortcut upload | A Shortcut configured with the upload URL successfully delivers a file over mobile data with Wi-Fi off |
+| FR-3 | SHA-256 deduplication | Uploading the same file twice results in exactly one file on disk; second response indicates duplicate |
+| FR-4 | Thumbnail generation and serving | After upload, thumbnail accessible at expected URL; gallery renders thumbnails for every stored photo |
+| FR-5 | Gallery view | Navigating to the gallery URL over Tailscale displays all uploaded photos; page loads on iPhone Safari |
+| FR-6 | Config-file storage path | Changing `STORAGE_PATH` in `config.py` and restarting causes new uploads to land in the new location |
+| FR-7 | Test suite, CI, and README | CI passes on push; README is sufficient for a reader unfamiliar with the project to run it in under five minutes; no secrets in repo or git history |
+
+### Non-goals (v1)
+
+- Native iOS app — no Xcode or Apple Developer account required
+- Automatic background sync — no upload without an explicit user action
+- Multi-user authentication — access control is Tailscale tailnet membership only
+- Face recognition or AI-powered search
+- Video streaming — files are stored and listed, not transcoded
+
+### MVP scope
+
+**In scope:** browser upload form, iOS Shortcut, SHA-256 deduplication, thumbnail generation, gallery web page, configurable storage path, systemd boot unit, test suite, GitHub Actions CI, complete README, clean public repo with no secrets.
+
+**Out of scope for v1:** external drive `nofail` mount config, Windows upload client, video streaming, automatic sync.
+
+### Success metrics
+
+| Metric | Target |
+|---|---|
+| SM-1 | Use this service to back up photos from iPhone at least once a week; stop using Google Photos for new photos taken at home |
+| SM-2 | CI passes on every push to `main` |
+| SM-3 | A recruiter reading the README can understand what it does, why it exists, and how to run it in under five minutes |
+
+---
+
 ## Architecture
 
 ### System overview
