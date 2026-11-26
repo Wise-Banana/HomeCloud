@@ -1,12 +1,20 @@
 from . import config
-from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime
+from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime, event
 from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
 
 engine = create_engine(
     f"sqlite:///{config.DB_PATH}",
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30},
 )
+
+
+@event.listens_for(engine, "connect")
+def _set_sqlite_pragmas(dbapi_conn, _rec):
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA busy_timeout=10000")
+    cur.close()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 metadata = MetaData()

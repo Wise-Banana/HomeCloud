@@ -49,11 +49,12 @@ def _insert_photo(
 
 
 def test_gallery_ready_photo_shows_img(client, db_session):
-    _insert_photo(db_session, "abc123", status="ready", thumbnail_path="thumbnails/abc123.jpg")
+    # Images have no thumbnail — gallery serves the original via /media/
+    _insert_photo(db_session, "abc123", status="ready", thumbnail_path=None)
     resp = client.get("/gallery")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
-    assert '<img src="/thumbnails/abc123"' in resp.text
+    assert '<img src="/media/abc123"' in resp.text
 
 
 def test_gallery_pending_photo_shows_placeholder(client, db_session):

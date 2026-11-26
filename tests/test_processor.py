@@ -93,7 +93,7 @@ def _fetch_row(hash_val: str):
 
 
 def test_image_with_exif_date_and_gps(db_session, tmp_storage):
-    """JPEG with DateTimeOriginal + GPS: all DB fields set, thumbnail file created."""
+    """JPEG with DateTimeOriginal + GPS: metadata extracted, no thumbnail generated."""
     data = _make_jpeg_with_exif(with_gps=True)
     hash_val = hashlib.sha256(data).hexdigest()
     _write_original(data, hash_val, ".jpg", tmp_storage)
@@ -103,15 +103,14 @@ def test_image_with_exif_date_and_gps(db_session, tmp_storage):
 
     row = _fetch_row(hash_val)
     assert row.status == "ready"
-    assert row.thumbnail_path == f"thumbnails/{hash_val}.jpg"
+    assert row.thumbnail_path is None  # images use original directly
     assert row.taken_at is not None
     assert row.latitude is not None
     assert row.longitude is not None
-    assert (tmp_storage / "thumbnails" / f"{hash_val}.jpg").exists()
 
 
 def test_image_without_exif(db_session, tmp_storage):
-    """JPEG with no metadata: taken_at and GPS are NULL, thumbnail is created."""
+    """JPEG with no metadata: taken_at and GPS are NULL, no thumbnail generated."""
     data = _make_simple_jpeg()
     hash_val = hashlib.sha256(data).hexdigest()
     _write_original(data, hash_val, ".jpg", tmp_storage)
@@ -124,12 +123,11 @@ def test_image_without_exif(db_session, tmp_storage):
     assert row.taken_at is None
     assert row.latitude is None
     assert row.longitude is None
-    assert row.thumbnail_path == f"thumbnails/{hash_val}.jpg"
-    assert (tmp_storage / "thumbnails" / f"{hash_val}.jpg").exists()
+    assert row.thumbnail_path is None  # images use original directly
 
 
 def test_image_with_date_no_gps(db_session, tmp_storage):
-    """JPEG with DateTimeOriginal but no GPS: taken_at set, lat/lon NULL, thumbnail created."""
+    """JPEG with DateTimeOriginal but no GPS: taken_at set, lat/lon NULL, no thumbnail."""
     data = _make_jpeg_with_exif(with_gps=False)
     hash_val = hashlib.sha256(data).hexdigest()
     _write_original(data, hash_val, ".jpg", tmp_storage)
@@ -142,7 +140,7 @@ def test_image_with_date_no_gps(db_session, tmp_storage):
     assert row.taken_at is not None
     assert row.latitude is None
     assert row.longitude is None
-    assert row.thumbnail_path == f"thumbnails/{hash_val}.jpg"
+    assert row.thumbnail_path is None  # images use original directly
 
 
 def test_video_file(db_session, tmp_storage):

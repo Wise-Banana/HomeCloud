@@ -1,9 +1,13 @@
 import io
 import logging
+import os
+import re
+import subprocess
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from photo_service.database import photos
 from photo_service.services.storage import write_thumbnail
@@ -101,24 +105,88 @@ def process_photo(hash: str, db_session, storage_path: Path) -> None:
                 except Exception:
                     pass  # No EXIF or unreadable tags — stay NULL
 
-                # Thumbnail generation — failure leaves thumbnail_path NULL
-                try:
-                    img.thumbnail((800, 800))
-                    img_rgb = img.convert("RGB")
-                    buf = io.BytesIO()
-                    img_rgb.save(buf, format="JPEG", quality=85)
-                    thumbnail_path = write_thumbnail(buf.getvalue(), hash, storage_path)
-                except Exception:
-                    logger.exception("Thumbnail generation failed for hash %s", hash)
-                    thumbnail_path = None
+                # No thumbnail for images — gallery serves the original directly
 
         elif mime_type.startswith("video/"):
-            # taken_at from file mtime; no thumbnail for video
+            # Try MP4 creation_time metadata first, fall back to mtime
             try:
-                mtime = original_path.stat().st_mtime
-                taken_at = datetime.fromtimestamp(mtime, tz=timezone.utc)
+                probe = subprocess.run(
+                    [
+                        "ffprobe", "-v", "quiet",
+                        "-print_format", "json",
+                        "-show_format",
+                        str(original_path),
+                    ],
+                    capture_output=True,
+                    timeout=15,
+                )
+                if probe.returncode == 0:
+                    import json as _json
+                    fmt = _json.loads(probe.stdout).get("format", {})
+                    tags = fmt.get("tags", {})
+
+                    creation_time = tags.get("creation_time")
+                    if creation_time:
+                        taken_at = datetime.fromisoformat(
+                            creation_time.replace("Z", "+00:00")
+                        ).replace(tzinfo=None)
+
+                    # ISO 6709 location string e.g. "+37.3861-122.0839+025.000/"
+                    loc = tags.get("location") or tags.get("com.apple.quicktime.location.ISO6709")
+                    if loc:
+                        m = re.match(r"([+-]\d+\.?\d*)([+-]\d+\.?\d*)", loc)
+                        if m:
+                            latitude = float(m.group(1))
+                            longitude = float(m.group(2))
             except Exception:
-                pass
+                logger.exception("ffprobe metadata failed for hash %s", hash)
+
+            if taken_at is None:
+                try:
+                    mtime = original_path.stat().st_mtime
+                    taken_at = datetime.fromtimestamp(mtime, tz=timezone.utc).replace(tzinfo=None)
+                except Exception:
+                    pass
+
+            # Extract first frame with ffmpeg and overlay a play icon
+            try:
+                tmp_fd, tmp_path = tempfile.mkstemp(suffix=".jpg")
+                os.close(tmp_fd)
+                result = subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-i", str(original_path),
+                        "-vframes", "1", "-vf",
+                        "scale=800:800:force_original_aspect_ratio=decrease",
+                        tmp_path,
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                )
+                if result.returncode == 0:
+                    frame = Image.open(tmp_path).convert("RGBA")
+                    w, h = frame.size
+                    cx, cy = w // 2, h // 2
+                    r = min(w, h) // 5
+                    overlay = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+                    draw = ImageDraw.Draw(overlay)
+                    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140))
+                    half = int(r * 0.45)
+                    draw.polygon(
+                        [(cx - half, cy - half), (cx - half, cy + half), (cx + half + half // 2, cy)],
+                        fill=(255, 255, 255, 230),
+                    )
+                    composited = Image.alpha_composite(frame, overlay).convert("RGB")
+                    buf = io.BytesIO()
+                    composited.save(buf, format="JPEG", quality=85)
+                    thumbnail_path = write_thumbnail(buf.getvalue(), hash, storage_path)
+            except Exception:
+                logger.exception("Video thumbnail failed for hash %s", hash)
+                thumbnail_path = None
+            finally:
+                try:
+                    os.unlink(tmp_path)
+                except Exception:
+                    pass
 
         # 4. UPDATE DB row — always reached unless DB query above failed
         db_session.execute(

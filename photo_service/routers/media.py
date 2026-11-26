@@ -1,7 +1,9 @@
 from pathlib import Path
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
@@ -9,6 +11,36 @@ import photo_service.config as config
 from photo_service.database import get_db, photos
 
 router = APIRouter()
+
+
+class DeleteRequest(BaseModel):
+    hashes: List[str]
+
+
+@router.post("/photos/delete")
+async def delete_photos(body: DeleteRequest, db: Session = Depends(get_db)):
+    deleted = []
+    errors = []
+    for h in body.hashes:
+        try:
+            row = db.execute(select(photos).where(photos.c.hash == h)).fetchone()
+            if not row:
+                errors.append({"hash": h, "error": "not found"})
+                continue
+            ext = Path(row.original_filename or "").suffix.lower()
+            orig = Path(config.STORAGE_PATH) / "originals" / f"{h}{ext}"
+            if orig.exists():
+                orig.unlink()
+            if row.thumbnail_path:
+                thumb = Path(config.STORAGE_PATH) / row.thumbnail_path
+                if thumb.exists():
+                    thumb.unlink()
+            db.execute(photos.delete().where(photos.c.hash == h))
+            db.commit()
+            deleted.append(h)
+        except Exception as e:
+            errors.append({"hash": h, "error": str(e)})
+    return {"deleted": deleted, "errors": errors}
 
 
 @router.get("/thumbnails/{photo_hash}")

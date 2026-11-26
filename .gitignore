@@ -1,5 +1,6 @@
 photo_service/config.py
 *.db
+Database/
 storage/
 photos/
 .venv/
