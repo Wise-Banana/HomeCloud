@@ -242,8 +242,6 @@ Inside each menu branch (the app labels them automatically), add a **"Find Photo
 
 13. After the loop, add **"Show Notification"** — set the message to the static text: `HomeCloud backup complete`
 
-   > Do **not** set the message to the result of "Get Contents of URL" — that will show a wall of JSON instead.
-
 ---
 
 ### Run it
