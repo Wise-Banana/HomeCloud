@@ -14,6 +14,14 @@ from photo_service.services.storage import write_thumbnail
 
 logger = logging.getLogger(__name__)
 
+try:
+    import reverse_geocoder as _rg
+    _HAS_REVERSE_GEOCODER = True
+except ImportError:
+    _rg = None
+    _HAS_REVERSE_GEOCODER = False
+    logger.warning("reverse_geocoder not installed; GPS coordinates will not be resolved to city/state")
+
 
 def _dms_to_decimal(dms_tuple, ref: str) -> float:
     """Convert a GPS degrees/minutes/seconds tuple to decimal degrees.
@@ -46,6 +54,8 @@ def process_photo(hash: str, db_session, storage_path: Path) -> None:
     latitude = None
     longitude = None
     thumbnail_path = None
+    city = None
+    state = None
 
     try:
         # 1. Query DB for the row
@@ -188,13 +198,25 @@ def process_photo(hash: str, db_session, storage_path: Path) -> None:
                 except Exception:
                     pass
 
-        # 4. UPDATE DB row — always reached unless DB query above failed
+        # 4. Reverse geocode lat/lon → city, state (fully offline)
+        if latitude is not None and longitude is not None and _HAS_REVERSE_GEOCODER:
+            try:
+                hits = _rg.search((latitude, longitude), verbose=False)
+                if hits:
+                    city = hits[0].get("name")
+                    state = hits[0].get("admin1")
+            except Exception:
+                pass
+
+        # 5. UPDATE DB row — always reached unless DB query above failed
         db_session.execute(
             photos.update().where(photos.c.hash == hash).values(
                 taken_at=taken_at,
                 latitude=latitude,
                 longitude=longitude,
                 thumbnail_path=thumbnail_path,
+                city=city,
+                state=state,
                 status="ready",
             )
         )

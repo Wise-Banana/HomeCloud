@@ -24,5 +24,7 @@ def test_photos_table_has_all_columns(db_session):
         "longitude",
         "thumbnail_path",
         "status",
+        "city",
+        "state",
     }
     assert expected == columns

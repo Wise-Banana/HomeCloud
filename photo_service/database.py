@@ -1,5 +1,5 @@
 from . import config
-from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime, event
+from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime, event, text
 from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
 
@@ -32,11 +32,24 @@ photos = Table(
     Column("longitude", Float, nullable=True),
     Column("thumbnail_path", Text, nullable=True),
     Column("status", Text),
+    Column("city", Text, nullable=True),
+    Column("state", Text, nullable=True),
 )
+
+
+def _add_location_columns() -> None:
+    """Safe migration: add city/state columns to existing photos tables."""
+    with engine.begin() as conn:
+        existing = {row[1] for row in conn.execute(text("PRAGMA table_info(photos)")).fetchall()}
+        if "city" not in existing:
+            conn.execute(text("ALTER TABLE photos ADD COLUMN city TEXT"))
+        if "state" not in existing:
+            conn.execute(text("ALTER TABLE photos ADD COLUMN state TEXT"))
 
 
 def create_tables() -> None:
     metadata.create_all(engine)
+    _add_location_columns()
 
 
 def get_db() -> Generator[Session, None, None]:

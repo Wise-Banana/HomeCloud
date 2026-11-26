@@ -170,3 +170,53 @@ def test_corrupt_image_no_exception(db_session, tmp_storage):
 
     row = _fetch_row(hash_val)
     assert row.status == "ready"
+
+
+def test_geocoding_resolves_city_state(db_session, tmp_storage, monkeypatch):
+    """With GPS coords and a working geocoder, city/state are written to DB."""
+    import photo_service.services.processor as proc
+
+    class _FakeRG:
+        @staticmethod
+        def search(coords, verbose=False):
+            return [{"name": "San Francisco", "admin1": "California", "cc": "US"}]
+
+    monkeypatch.setattr(proc, "_rg", _FakeRG())
+    monkeypatch.setattr(proc, "_HAS_REVERSE_GEOCODER", True)
+
+    data = _make_jpeg_with_exif(with_gps=True)
+    hash_val = hashlib.sha256(data).hexdigest()
+    _write_original(data, hash_val, ".jpg", tmp_storage)
+    _insert_pending(db_session, hash_val, "photo.jpg", "image/jpeg")
+
+    process_photo(hash_val, db_session, tmp_storage)
+
+    row = _fetch_row(hash_val)
+    assert row.status == "ready"
+    assert row.city == "San Francisco"
+    assert row.state == "California"
+
+
+def test_geocoding_failure_still_marks_ready(db_session, tmp_storage, monkeypatch):
+    """When reverse geocoder raises, photo is still marked ready with NULL city/state."""
+    import photo_service.services.processor as proc
+
+    class _BrokenRG:
+        @staticmethod
+        def search(coords, verbose=False):
+            raise RuntimeError("geocoder unavailable")
+
+    monkeypatch.setattr(proc, "_rg", _BrokenRG())
+    monkeypatch.setattr(proc, "_HAS_REVERSE_GEOCODER", True)
+
+    data = _make_jpeg_with_exif(with_gps=True)
+    hash_val = hashlib.sha256(data).hexdigest()
+    _write_original(data, hash_val, ".jpg", tmp_storage)
+    _insert_pending(db_session, hash_val, "photo.jpg", "image/jpeg")
+
+    process_photo(hash_val, db_session, tmp_storage)
+
+    row = _fetch_row(hash_val)
+    assert row.status == "ready"
+    assert row.city is None
+    assert row.state is None

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select, text
@@ -36,7 +36,26 @@ def _item_html(h: str, mime: str, has_thumb: bool) -> str:
     )
 
 
-def _build_gallery_html(rows) -> str:
+_SORT_OPTIONS = {
+    "date_desc": "Newest first",
+    "date_asc": "Oldest first",
+    "location_asc": "Location A → Z",
+    "location_desc": "Location Z → A",
+}
+
+_SORT_ORDER = {
+    "date_desc": "COALESCE(taken_at, uploaded_at) DESC",
+    "date_asc": "COALESCE(taken_at, uploaded_at) ASC",
+    "location_asc": "CASE WHEN state IS NULL THEN 1 ELSE 0 END, state ASC, CASE WHEN city IS NULL THEN 1 ELSE 0 END, city ASC",
+    "location_desc": "CASE WHEN state IS NULL THEN 1 ELSE 0 END, state DESC, CASE WHEN city IS NULL THEN 1 ELSE 0 END, city DESC",
+}
+
+
+def _build_gallery_html(rows, sort: str = "date_desc") -> str:
+    sort_options_html = "".join(
+        f'<option value="{k}"{" selected" if k == sort else ""}>{v}</option>'
+        for k, v in _SORT_OPTIONS.items()
+    )
     items_html = ""
     has_pending = False
 
@@ -139,7 +158,12 @@ button:hover{{background:#444}}
 <body>
 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem">
   <h1 style="margin:0">HomeCloud Photos</h1>
-  <button id="btn-select" onclick="toggleSelectMode()">Select</button>
+  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+    <select onchange="window.location='?sort='+this.value" style="padding:.35rem .6rem;background:#333;color:#eee;border:1px solid #555;border-radius:4px;cursor:pointer">
+      {sort_options_html}
+    </select>
+    <button id="btn-select" onclick="toggleSelectMode()">Select</button>
+  </div>
 </div>
 <form id="upload-form">
   <input id="file-input" type="file" multiple accept="image/*,video/*">
@@ -288,12 +312,11 @@ async def root_redirect():
 
 
 @router.get("/gallery", response_class=HTMLResponse)
-async def gallery(db: Session = Depends(get_db)):
-    result = db.execute(
-        select(photos).order_by(text("COALESCE(taken_at, uploaded_at) DESC"))
-    )
+async def gallery(sort: str = Query(default="date_desc"), db: Session = Depends(get_db)):
+    order_sql = _SORT_ORDER.get(sort, _SORT_ORDER["date_desc"])
+    result = db.execute(select(photos).order_by(text(order_sql)))
     rows = result.fetchall()
-    return HTMLResponse(content=_build_gallery_html(rows), status_code=200)
+    return HTMLResponse(content=_build_gallery_html(rows, sort), status_code=200)
 
 
 @router.get("/gallery/status")
