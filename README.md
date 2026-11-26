@@ -10,7 +10,7 @@ A self-hosted photo backup service running on a home Linux desktop, accessible f
 
 | Feature | Detail |
 |---|---|
-| **Upload** | From any browser on the tailnet, or via iOS Shortcuts with Tailscale (Wi-Fi not required) |
+| **Upload** | From any browser on the tailnet, or via [iOS Shortcut](#ios-shortcut-setup) with Tailscale (Wi-Fi not required) |
 | **Deduplication** | SHA-256 hash on ingest — the same photo uploaded twice is stored once |
 | **Fast uploads** | File saved immediately; thumbnail generation and EXIF extraction run in the background |
 | **Gallery** | Browse all stored photos; items show a placeholder while processing, then display a proper thumbnail |
@@ -136,7 +136,7 @@ DB_PATH      = "/home/you/photos/photo_service.db"
 
 ```bash
 pip install -r requirements.txt
-python -m photo_service.main
+python -m photo_service
 ```
 
 The service starts on port 8000 at your Tailscale IP. Open `http://<BIND_HOST>:8000/gallery` from any device on the tailnet.
@@ -154,9 +154,109 @@ See [`docs/tailscale-setup-and-firewalld-troubleshooting.md`](docs/tailscale-set
 
 ---
 
-## iOS Shortcuts
+## iOS Shortcut Setup
 
-Coming in the next story — an iOS Shortcut that uploads photos directly from the camera roll using the `/upload` endpoint, working over Tailscale with Wi-Fi off.
+An automated backup shortcut that finds photos and videos on your iPhone and uploads any that aren't already stored. Runs on demand — tap it, choose a time window, and it handles the rest. Works over Tailscale with Wi-Fi off.
+
+**How new-only backup works:** every uploaded file is checked against a SHA-256 hash on the server. Files already stored are skipped automatically, so running "Full backup" is always safe — no duplicates are created.
+
+**HEIC format:** iPhones default to HEIC for photos, which doesn't open on most PCs. The shortcut converts photos to JPEG before uploading so originals are always a PC-readable format. Videos are sent as-is (MOV/MP4 open fine on PC).
+
+### Prerequisites
+
+- **Tailscale installed on your iPhone** — download from the App Store, sign in, and make sure it is connected before running the shortcut. The service is only reachable over Tailscale.
+
+### Create the Shortcut
+
+1. Open the **Shortcuts** app on your iPhone and tap **+**.
+2. Tap the title field at the top and type **HomeCloud Backup**.
+
+---
+
+**Step 1 — Time window menu**
+
+3. Search for and add **"Choose from Menu"**. Set the prompt to `Back up photos from:`. Add three options (tap **Add new item** for each):
+   - `Last 24 hours`
+   - `Last week`
+   - `Full backup`
+
+**Step 2 — Find photos in each branch**
+
+Inside each menu branch (the app labels them automatically), add a **"Find Photos"** action and then a **"Set Variable"** action:
+
+- **Last 24 hours branch:**
+  - **Find Photos** → tap **Add Filter** → choose **Date Taken** → **is in the last** → `1` → **Days**
+  - **Set Variable** → name: `SelectedPhotos` → value: Photos
+
+- **Last week branch:**
+  - **Find Photos** → tap **Add Filter** → choose **Date Taken** → **is in the last** → `7` → **Days**
+  - **Set Variable** → name: `SelectedPhotos` → value: Photos
+
+- **Full backup branch:**
+  - **Find Photos** (no filter — tap **X** next to any default filters to remove them; remove the 100-item limit by tapping it and setting it to **All**)
+  - **Set Variable** → name: `SelectedPhotos` → value: Photos
+
+4. The menu block ends automatically. All remaining steps go **after** the menu.
+
+---
+
+**Step 3 — Upload loop**
+
+5. Add **"Repeat with Each"** — tap the **Item** field and choose the variable `SelectedPhotos`.
+
+**Inside the loop — image branch:**
+
+6. Add **"If"**. For the condition:
+   - Tap `Repeat Item` → tap **Full Details** → scroll to **Photo Media** → tap **Media Type**
+   - Set the operator to **is** and the value to **Image**
+
+7. Inside the **If** block, add **"Convert Image"** — set format to **JPEG**, input to **Repeat Item**.
+
+8. Add **"Get Contents of URL"** (still inside the **If** block, after Convert Image):
+
+   | Setting | Value |
+   |---|---|
+   | URL | `http://YOUR_TAILSCALE_IP:8000/upload` |
+   | Method | `POST` |
+   | Headers | *(none — leave empty)* |
+   | Request Body | `Form` |
+
+   Tap **Add new field** → choose **File**:
+   - Key: `files`
+   - Value: tap the blue **Choose** button → **Select Variable** → choose **Converted Image**
+
+**Inside the loop — video branch:**
+
+9. The **Otherwise** block appears automatically below End If — move the following two actions inside it (above End If):
+
+10. Add **"Encode Media"** — set input to **Repeat Item**. Leave format and quality at their defaults.
+
+11. Add **"Get Contents of URL"** — same settings as step 8, but:
+    - Value: tap the blue **Choose** button → **Select Variable** → choose **Encoded Media**
+
+12. Confirm the structure ends: **End If** → **End Repeat**.
+
+---
+
+**Step 4 — Completion notification**
+
+13. After the loop, add **"Show Notification"** — set the message to the static text: `HomeCloud backup complete`
+
+   > Do **not** set the message to the result of "Get Contents of URL" — that will show a wall of JSON instead.
+
+---
+
+### Run it
+
+Tap the shortcut from the Shortcuts app or add it to your Home Screen. A menu appears each time asking which window to back up — tap your choice and it runs.
+
+For your **first run**, choose **Full backup** to upload your entire camera roll. Duplicates are skipped automatically (photos by hash, videos by filename), so full backup is always safe to run again.
+
+For **daily use**, choose **Last 24 hours**.
+
+### Test with Wi-Fi off
+
+Turn off Wi-Fi (keep Tailscale connected over mobile data). Run the shortcut, then open `http://YOUR_TAILSCALE_IP:8000/gallery` and confirm the new photos appear.
 
 ---
 

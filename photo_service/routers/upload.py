@@ -43,11 +43,21 @@ async def upload_photo(
         data = await file.read()
         hash_val = sha256_bytes(data)
 
-        # Duplicate check
+        # Duplicate check by hash
         row = db.execute(photos.select().where(photos.c.hash == hash_val)).fetchone()
         if row is not None:
             results.append({"filename": file.filename, "hash": hash_val, "stored": False})
             continue
+
+        # For videos: also deduplicate by filename (re-encoding produces different hashes)
+        if mime_type.startswith("video/"):
+            fname = file.filename or ""
+            existing = db.execute(
+                photos.select().where(photos.c.original_filename == fname)
+            ).fetchone()
+            if existing is not None:
+                results.append({"filename": file.filename, "hash": hash_val, "stored": False})
+                continue
 
         # Determine lowercased extension
         original_name = file.filename or ""
