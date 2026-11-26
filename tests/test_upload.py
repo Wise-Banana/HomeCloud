@@ -10,6 +10,8 @@ import pytest
 # A minimal fake JPEG payload (not a valid JPEG, but sufficient for testing)
 IMAGE_DATA = b"\xff\xd8\xff\xe0" + b"fake jpeg content"
 IMAGE_DATA_2 = b"\xff\xd8\xff\xe0" + b"second fake jpeg"
+VIDEO_DATA_1 = b"\x00\x00\x00\x1cftyp" + b"original video content"
+VIDEO_DATA_2 = b"\x00\x00\x00\x1cftyp" + b"reencoded video content"
 
 
 def _post_files(client, files_tuples):
@@ -175,3 +177,32 @@ def test_upload_all_duplicates(client, tmp_storage, monkeypatch):
 def test_upload_no_files_returns_422(client):
     resp = client.post("/upload")
     assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Video filename deduplication (re-encoded bytes, same filename)
+# ---------------------------------------------------------------------------
+
+
+def test_upload_video_filename_dedup(client, tmp_storage, monkeypatch):
+    import photo_service.config as cfg
+
+    monkeypatch.setattr(cfg, "STORAGE_PATH", str(tmp_storage))
+
+    # First upload — new filename, should store
+    resp1 = _post_files(client, [("clip.mp4", io.BytesIO(VIDEO_DATA_1), "video/mp4")])
+    assert resp1.json()["stored"] == 1
+
+    originals_before = list((tmp_storage / "originals").iterdir())
+
+    # Second upload — different bytes (simulates re-encode), same filename → duplicate
+    resp2 = _post_files(client, [("clip.mp4", io.BytesIO(VIDEO_DATA_2), "video/mp4")])
+    assert resp2.status_code == 200
+
+    body2 = resp2.json()
+    assert body2["stored"] == 0
+    assert body2["results"][0]["stored"] is False
+
+    # No additional file written
+    originals_after = list((tmp_storage / "originals").iterdir())
+    assert len(originals_after) == len(originals_before)
