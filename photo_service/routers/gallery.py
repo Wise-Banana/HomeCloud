@@ -282,6 +282,7 @@ function addModalTag() {{
     }}
     input.value = '';
     loadModalTags();
+    refreshTagDropdown();
   }});
 }}
 function removeModalTag(tag) {{
