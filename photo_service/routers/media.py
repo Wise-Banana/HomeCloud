@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 import photo_service.config as config
-from photo_service.database import get_db, photos
+from photo_service.database import get_db, photos, photo_tags
 
 router = APIRouter()
 
@@ -35,6 +35,7 @@ async def delete_photos(body: DeleteRequest, db: Session = Depends(get_db)):
                 thumb = Path(config.STORAGE_PATH) / row.thumbnail_path
                 if thumb.exists():
                     thumb.unlink()
+            db.execute(photo_tags.delete().where(photo_tags.c.photo_hash == h))
             db.execute(photos.delete().where(photos.c.hash == h))
             db.commit()
             deleted.append(h)

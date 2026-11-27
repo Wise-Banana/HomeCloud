@@ -36,6 +36,20 @@ photos = Table(
     Column("state", Text, nullable=True),
 )
 
+tags = Table(
+    "tags",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("name", Text, nullable=False, unique=True),
+)
+
+photo_tags = Table(
+    "photo_tags",
+    metadata,
+    Column("photo_hash", Text, primary_key=True),
+    Column("tag_id", Integer, primary_key=True),
+)
+
 
 def _add_location_columns() -> None:
     """Safe migration: add city/state columns to existing photos tables."""

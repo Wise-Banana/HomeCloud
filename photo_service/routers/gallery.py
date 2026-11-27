@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select, text
 
-from photo_service.database import get_db, photos
+from photo_service.database import get_db, photos, tags, photo_tags
 
 router = APIRouter()
 
@@ -51,11 +51,12 @@ _SORT_ORDER = {
 }
 
 
-def _build_gallery_html(rows, sort: str = "date_desc") -> str:
+def _build_gallery_html(rows, sort: str = "date_desc", tag: str = "") -> str:
     sort_options_html = "".join(
         f'<option value="{k}"{" selected" if k == sort else ""}>{v}</option>'
         for k, v in _SORT_OPTIONS.items()
     )
+    tag_filter_current = tag
     items_html = ""
     has_pending = False
 
@@ -153,17 +154,36 @@ button:hover{{background:#444}}
 #modal-actions{{margin-top:.75rem;display:flex;gap:.75rem}}
 #modal-close{{position:fixed;top:1rem;right:1rem;font-size:1.5rem;background:none;border:none;color:#eee;cursor:pointer;padding:.25rem .5rem}}
 #modal-tip{{font-size:.8rem;color:#aaa}}
+/* Tags */
+#manage-tags-panel{{margin-bottom:.75rem;padding:.75rem;background:#1a1a1a;border-radius:4px;border:1px solid #333}}
+#manage-tags-list{{display:flex;flex-wrap:wrap;gap:.4rem}}
+.tag-manage-item{{display:flex;align-items:center;gap:.25rem;background:#2a2a2a;border-radius:3px;padding:.2rem .5rem;font-size:.85rem}}
+.tag-manage-delete{{background:none;border:none;color:#f88;cursor:pointer;padding:0 .2rem;font-size:.9rem}}
+.tag-manage-delete:hover{{color:#e74c3c}}
+#modal-tags-section{{margin-top:.75rem;width:100%;max-width:min(90vw,900px)}}
+#modal-tags{{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.5rem;min-height:1.5rem}}
+.tag-chip{{display:inline-flex;align-items:center;gap:.25rem;background:#2a4a7a;border-radius:3px;padding:.2rem .5rem;font-size:.8rem}}
+.chip-remove{{background:none;border:none;color:#aad;cursor:pointer;padding:0;font-size:.85rem;line-height:1}}
+.chip-remove:hover{{color:#fff}}
+#modal-tag-input{{background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:.35rem .6rem;font-size:.85rem}}
 </style>
 </head>
 <body>
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem">
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem">
   <h1 style="margin:0">HomeCloud Photos</h1>
   <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
-    <select onchange="window.location='?sort='+this.value" style="padding:.35rem .6rem;background:#333;color:#eee;border:1px solid #555;border-radius:4px;cursor:pointer">
+    <select id="tag-filter" data-current="{tag_filter_current}" onchange="applyTagFilter(this.value)" style="padding:.35rem .6rem;background:#333;color:#eee;border:1px solid #555;border-radius:4px;cursor:pointer">
+      <option value="">All photos</option>
+    </select>
+    <select onchange="applySortFilter(this.value)" style="padding:.35rem .6rem;background:#333;color:#eee;border:1px solid #555;border-radius:4px;cursor:pointer">
       {sort_options_html}
     </select>
+    <button onclick="toggleManageTags()">Tags</button>
     <button id="btn-select" onclick="toggleSelectMode()">Select</button>
   </div>
+</div>
+<div id="manage-tags-panel" style="display:none">
+  <div id="manage-tags-list"><em style="color:#888;font-size:.85rem">Loading…</em></div>
 </div>
 <form id="upload-form">
   <input id="file-input" type="file" multiple accept="image/*,video/*">
@@ -186,6 +206,13 @@ button:hover{{background:#444}}
     <a id="modal-download" href="#" target="_blank"><button>Open in browser</button></a>
     <span id="modal-tip"></span>
   </div>
+  <div id="modal-tags-section">
+    <div id="modal-tags"></div>
+    <div style="display:flex;gap:.4rem;align-items:center">
+      <input id="modal-tag-input" type="text" placeholder="Add tag…" onkeydown="if(event.key==='Enter')addModalTag()">
+      <button onclick="addModalTag()">Add</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -207,12 +234,15 @@ function openModal(el) {{
     : 'Long press the image to save to Photos';
   document.getElementById('modal-tip').textContent = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? tip : '';
   document.getElementById('modal').classList.add('open');
+  loadModalTags();
 }}
 function closeModal() {{
   var v = document.querySelector('#modal-content video');
   if (v) {{ v.pause(); v.src = ''; }}
   document.getElementById('modal').classList.remove('open');
   document.getElementById('modal-content').innerHTML = '';
+  document.getElementById('modal-tags').innerHTML = '';
+  document.getElementById('modal-tag-input').value = '';
 }}
 document.getElementById('modal').addEventListener('click', function(e) {{
   if (e.target === this) closeModal();
@@ -220,6 +250,100 @@ document.getElementById('modal').addEventListener('click', function(e) {{
 document.addEventListener('keydown', function(e) {{
   if (e.key === 'Escape') closeModal();
 }});
+function loadModalTags() {{
+  fetch('/photos/' + _modalHash + '/tags')
+    .then(function(r) {{ return r.json(); }})
+    .then(function(data) {{
+      var c = document.getElementById('modal-tags');
+      c.innerHTML = data.tags.map(function(t) {{
+        var safe = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,"\\'");
+        return '<span class="tag-chip">' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;') +
+          '<button class="chip-remove" onclick="removeModalTag(\'' + safe + '\')">&#10005;</button></span>';
+      }}).join('');
+    }});
+}}
+function addModalTag() {{
+  var input = document.getElementById('modal-tag-input');
+  var tag = input.value.trim();
+  if (!tag) return;
+  fetch('/photos/' + _modalHash + '/tags', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{tag: tag}})
+  }}).then(function(r) {{
+    return r.json().then(function(data) {{ return {{ok: r.ok, data: data}}; }});
+  }}).then(function(res) {{
+    if (!res.ok) {{
+      var orig = input.placeholder;
+      input.placeholder = res.data.error || 'Error';
+      input.style.borderColor = '#f88';
+      setTimeout(function() {{ input.placeholder = orig; input.style.borderColor = ''; }}, 2000);
+      return;
+    }}
+    input.value = '';
+    loadModalTags();
+  }});
+}}
+function removeModalTag(tag) {{
+  fetch('/photos/' + _modalHash + '/tags/' + encodeURIComponent(tag), {{method: 'DELETE'}})
+    .then(function() {{ loadModalTags(); }});
+}}
+</script>
+
+<script>
+// Tag filter dropdown — populate from /tags on page load and after tag delete
+function refreshTagDropdown() {{
+  var sel = document.getElementById('tag-filter');
+  var current = sel.getAttribute('data-current') || '';
+  while (sel.options.length > 1) sel.remove(1);
+  fetch('/tags').then(function(r) {{ return r.json(); }}).then(function(data) {{
+    data.tags.forEach(function(t) {{
+      var opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = t;
+      if (t === current) opt.selected = true;
+      sel.appendChild(opt);
+    }});
+  }});
+}}
+refreshTagDropdown();
+function applyTagFilter(val) {{
+  var params = new URLSearchParams(window.location.search);
+  if (val) {{ params.set('tag', val); }} else {{ params.delete('tag'); }}
+  window.location = '?' + params.toString();
+}}
+function applySortFilter(val) {{
+  var params = new URLSearchParams(window.location.search);
+  params.set('sort', val);
+  window.location = '?' + params.toString();
+}}
+// Manage tags panel
+function toggleManageTags() {{
+  var panel = document.getElementById('manage-tags-panel');
+  var showing = panel.style.display !== 'none';
+  panel.style.display = showing ? 'none' : 'block';
+  if (!showing) loadManageTags();
+}}
+function loadManageTags() {{
+  fetch('/tags').then(function(r) {{ return r.json(); }}).then(function(data) {{
+    var list = document.getElementById('manage-tags-list');
+    if (!data.tags.length) {{
+      list.innerHTML = '<em style="color:#888;font-size:.85rem">No tags yet</em>';
+      return;
+    }}
+    list.innerHTML = data.tags.map(function(t) {{
+      var safe = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,"\\'");
+      return '<span class="tag-manage-item"><span>' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</span>' +
+        '<button class="tag-manage-delete" onclick="deleteTag(\'' + safe + '\')" title="Delete tag">&#128465;</button></span>';
+    }}).join('');
+  }});
+}}
+function deleteTag(tag) {{
+  if (!confirm('Delete tag "' + tag + '" from all photos?')) return;
+  fetch('/tags/' + encodeURIComponent(tag), {{method: 'DELETE'}})
+    .then(function(r) {{ return r.json(); }})
+    .then(function() {{ loadManageTags(); refreshTagDropdown(); }});
+}}
 </script>
 
 <script>
@@ -312,11 +436,24 @@ async def root_redirect():
 
 
 @router.get("/gallery", response_class=HTMLResponse)
-async def gallery(sort: str = Query(default="date_desc"), db: Session = Depends(get_db)):
+async def gallery(
+    sort: str = Query(default="date_desc"),
+    tag: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
     order_sql = _SORT_ORDER.get(sort, _SORT_ORDER["date_desc"])
-    result = db.execute(select(photos).order_by(text(order_sql)))
-    rows = result.fetchall()
-    return HTMLResponse(content=_build_gallery_html(rows, sort), status_code=200)
+    if tag:
+        stmt = (
+            select(photos)
+            .join(photo_tags, photos.c.hash == photo_tags.c.photo_hash)
+            .join(tags, photo_tags.c.tag_id == tags.c.id)
+            .where(tags.c.name == tag)
+            .order_by(text(order_sql))
+        )
+    else:
+        stmt = select(photos).order_by(text(order_sql))
+    rows = db.execute(stmt).fetchall()
+    return HTMLResponse(content=_build_gallery_html(rows, sort, tag), status_code=200)
 
 
 @router.get("/gallery/status")

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from photo_service.database import photos
+from photo_service.database import photos, photo_tags
 
 IMAGE_DATA = b"\xff\xd8\xff\xe0" + b"deletable jpeg content"
 
@@ -107,3 +107,31 @@ def test_delete_video_with_thumbnail_removes_both(client, db_session, tmp_storag
     assert hash_val in body["deleted"]
     assert not orig.exists()
     assert not thumb.exists()
+
+
+# ---------------------------------------------------------------------------
+# Deleting a photo removes its photo_tags rows (cascade)
+# ---------------------------------------------------------------------------
+
+
+def test_delete_photo_cleans_up_photo_tags(client, db_session, tmp_storage, monkeypatch):
+    from sqlalchemy import select
+    import photo_service.config as cfg
+
+    monkeypatch.setattr(cfg, "STORAGE_PATH", str(tmp_storage))
+
+    upload_resp = _post_files(client, [("img.jpg", io.BytesIO(IMAGE_DATA), "image/jpeg")])
+    hash_val = upload_resp.json()["results"][0]["hash"]
+
+    client.post(f"/photos/{hash_val}/tags", json={"tag": "test-cascade"})
+    rows_before = db_session.execute(
+        select(photo_tags).where(photo_tags.c.photo_hash == hash_val)
+    ).fetchall()
+    assert len(rows_before) == 1
+
+    client.post("/photos/delete", json={"hashes": [hash_val]})
+
+    rows_after = db_session.execute(
+        select(photo_tags).where(photo_tags.c.photo_hash == hash_val)
+    ).fetchall()
+    assert rows_after == []
