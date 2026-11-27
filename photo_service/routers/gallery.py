@@ -258,7 +258,7 @@ function loadModalTags() {{
       c.innerHTML = data.tags.map(function(t) {{
         var safe = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,"\\'");
         return '<span class="tag-chip">' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;') +
-          '<button class="chip-remove" onclick="removeModalTag(\'' + safe + '\')">&#10005;</button></span>';
+          '<button class="chip-remove" onclick="removeModalTag(\\'' + safe + '\\')">&#10005;</button></span>';
       }}).join('');
     }});
 }}
@@ -334,7 +334,7 @@ function loadManageTags() {{
     list.innerHTML = data.tags.map(function(t) {{
       var safe = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,"\\'");
       return '<span class="tag-manage-item"><span>' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</span>' +
-        '<button class="tag-manage-delete" onclick="deleteTag(\'' + safe + '\')" title="Delete tag">&#128465;</button></span>';
+        '<button class="tag-manage-delete" onclick="deleteTag(\\'' + safe + '\\')" title="Delete tag">&#128465;</button></span>';
     }}).join('');
   }});
 }}
