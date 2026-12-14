@@ -179,6 +179,7 @@ button:hover{{background:#444}}
       {sort_options_html}
     </select>
     <button onclick="toggleManageTags()">Tags</button>
+    <button onclick="window.location='/faces'">Faces</button>
     <button id="btn-select" onclick="toggleSelectMode()">Select</button>
   </div>
 </div>
@@ -213,6 +214,9 @@ button:hover{{background:#444}}
       <button onclick="addModalTag()">Add</button>
     </div>
   </div>
+  <div id="modal-faces-section" style="margin-top:.75rem;width:100%;max-width:min(90vw,900px)">
+    <div id="modal-faces" style="display:flex;flex-wrap:wrap;gap:.5rem"></div>
+  </div>
 </div>
 
 <script>
@@ -235,6 +239,7 @@ function openModal(el) {{
   document.getElementById('modal-tip').textContent = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? tip : '';
   document.getElementById('modal').classList.add('open');
   loadModalTags();
+  loadModalFaces();
 }}
 function closeModal() {{
   var v = document.querySelector('#modal-content video');
@@ -243,6 +248,7 @@ function closeModal() {{
   document.getElementById('modal-content').innerHTML = '';
   document.getElementById('modal-tags').innerHTML = '';
   document.getElementById('modal-tag-input').value = '';
+  document.getElementById('modal-faces').innerHTML = '';
 }}
 document.getElementById('modal').addEventListener('click', function(e) {{
   if (e.target === this) closeModal();
@@ -424,6 +430,61 @@ function deleteSelected() {{
       clearSelection();
     }})
     .catch(function(err) {{ alert('Delete failed: ' + err); }});
+}}
+</script>
+<script>
+// Faces section in lightbox
+function loadModalFaces() {{
+  if (!_modalHash || !_modalMime.startsWith('image/')) {{ return; }}
+  fetch('/photos/' + _modalHash + '/faces')
+    .then(function(r) {{ return r.json(); }})
+    .then(function(data) {{
+      var container = document.getElementById('modal-faces');
+      if (!data.faces || !data.faces.length) {{ container.innerHTML = ''; return; }}
+      var allPersons = data.all_persons || [];
+      var personsOpts = allPersons.map(function(p) {{
+        var label = (p.name || 'Unnamed #' + p.id).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+        return '<option value="' + p.id + '">' + label + '</option>';
+      }}).join('');
+      container.innerHTML = data.faces.map(function(f) {{
+        var label = (f.person_name || 'Unnamed').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+        return '<div style="background:#1a1a1a;border-radius:4px;padding:.4rem;text-align:center;min-width:120px">' +
+          '<img src="/faces/crops/' + f.photo_hash + '/' + f.id + '" ' +
+            'style="width:80px;height:80px;object-fit:cover;border-radius:3px;display:block;margin:0 auto .3rem">' +
+          '<div style="font-size:.75rem;margin-bottom:.3rem">' + label + '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:.2rem">' +
+            '<select id="reassign-sel-' + f.id + '" ' +
+              'style="background:#222;color:#eee;border:1px solid #555;border-radius:3px;padding:.2rem .3rem;font-size:.75rem">' +
+              '<option value="">Reassign to…</option>' +
+              personsOpts +
+            '</select>' +
+            '<button onclick="reassignFace(' + f.id + ')" ' +
+              'style="font-size:.75rem;padding:.2rem .4rem">Reassign</button>' +
+            '<button onclick="rematchFace(' + f.id + ', this)" ' +
+              'style="font-size:.75rem;padding:.2rem .4rem">Re-match</button>' +
+          '</div>' +
+        '</div>';
+      }}).join('');
+    }}).catch(function(err) {{ console.error('loadModalFaces failed:', err); }});
+}}
+function reassignFace(faceId) {{
+  var sel = document.getElementById('reassign-sel-' + faceId);
+  var personId = sel.value;
+  if (!personId) return;
+  fetch('/face_embeddings/' + faceId + '/assign/' + personId, {{method: 'POST'}})
+    .then(function(r) {{
+      if (!r.ok) {{ return r.json().then(function(d) {{ alert('Reassign failed: ' + (d.error || r.status)); }}); }}
+      return r.json().then(function() {{ loadModalFaces(); }});
+    }})
+    .catch(function(err) {{ alert('Reassign failed: ' + err); }});
+}}
+function rematchFace(faceId, btn) {{
+  btn.disabled = true;
+  btn.textContent = '…';
+  fetch('/face_embeddings/' + faceId + '/rematch', {{method: 'POST'}})
+    .then(function(r) {{ return r.json(); }})
+    .then(function() {{ loadModalFaces(); btn.disabled = false; btn.textContent = 'Re-match'; }})
+    .catch(function() {{ btn.disabled = false; btn.textContent = 'Re-match'; }});
 }}
 </script>
 {poll_js}

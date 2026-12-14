@@ -1,7 +1,8 @@
 from . import config
-from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime, event, text
+from sqlalchemy import create_engine, MetaData, Table, Column, Integer, Text, Float, DateTime, Index, event, text
 from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
+
 
 engine = create_engine(
     f"sqlite:///{config.DB_PATH}",
@@ -50,6 +51,30 @@ photo_tags = Table(
     Column("tag_id", Integer, primary_key=True),
 )
 
+persons = Table(
+    "persons",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("name", Text, nullable=True),
+    Column("created_at", DateTime, nullable=True),
+)
+
+face_embeddings = Table(
+    "face_embeddings",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("photo_hash", Text, nullable=False),
+    Column("embedding", Text, nullable=False),   # JSON array of 128 floats
+    Column("bbox_top", Integer, nullable=True),
+    Column("bbox_right", Integer, nullable=True),
+    Column("bbox_bottom", Integer, nullable=True),
+    Column("bbox_left", Integer, nullable=True),
+    Column("person_id", Integer, nullable=True),  # FK → persons.id
+)
+
+Index("ix_face_embeddings_photo_hash", face_embeddings.c.photo_hash)
+Index("ix_face_embeddings_person_id", face_embeddings.c.person_id)
+
 
 def _add_location_columns() -> None:
     """Safe migration: add city/state columns to existing photos tables."""
@@ -61,9 +86,42 @@ def _add_location_columns() -> None:
             conn.execute(text("ALTER TABLE photos ADD COLUMN state TEXT"))
 
 
+def _add_faces_tables() -> None:
+    """Safe migration: create persons and face_embeddings tables on existing DBs."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS persons (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT,
+                created_at DATETIME
+            )
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS face_embeddings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photo_hash TEXT NOT NULL,
+                embedding TEXT NOT NULL,
+                bbox_top INTEGER,
+                bbox_right INTEGER,
+                bbox_bottom INTEGER,
+                bbox_left INTEGER,
+                person_id INTEGER
+            )
+        """))
+        conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_face_embeddings_photo_hash "
+            "ON face_embeddings (photo_hash)"
+        ))
+        conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_face_embeddings_person_id "
+            "ON face_embeddings (person_id)"
+        ))
+
+
 def create_tables() -> None:
     metadata.create_all(engine)
     _add_location_columns()
+    _add_faces_tables()
 
 
 def get_db() -> Generator[Session, None, None]:

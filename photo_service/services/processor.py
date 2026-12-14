@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 
 from photo_service.database import photos
 from photo_service.services.storage import write_thumbnail
+from photo_service.services.face_processor import scan_faces_for_photo
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,9 @@ def process_photo(hash: str, db_session, storage_path: Path) -> None:
                                 longitude = None
                 except Exception:
                     pass  # No EXIF or unreadable tags — stay NULL
+
+                # Face detection — runs locally, never raises
+                scan_faces_for_photo(hash, original_path, db_session)
 
                 # No thumbnail for images — gallery serves the original directly
 

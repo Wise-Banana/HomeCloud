@@ -36,7 +36,7 @@ Google Photos compresses originals, runs machine learning on your library, and h
 
 ### Key user journey
 
-> Out and about, Wi-Fi off, mobile data only. Open the gallery over Tailscale or fire the iOS Shortcut. Photo uploads, is deduplicated if already present, and appears in the gallery. I have a copy on my own hardware that Google does not.
+> Out and about, Wi-Fi off, mobile data only. Open the gallery over Tailscale and fire the iOS Shortcut. Photo uploads, is deduplicated if already present, and appears in the gallery.
 
 ### Glossary
 
