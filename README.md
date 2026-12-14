@@ -170,11 +170,27 @@ sequenceDiagram
 
 ### Prerequisites
 
+- Git
 - Python 3.13+
 - [Tailscale](https://tailscale.com) installed and running on the desktop
 - Your Tailscale IP: `tailscale ip -4`
 
-### 1. Configure
+### 1. Clone the repo
+
+```bash
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
+cd YOUR_REPO_NAME
+```
+
+### 2. Create a storage directory
+
+Pick a location where photos and audio files will be stored — an external drive works well. Create the directory before starting the service:
+
+```bash
+mkdir -p /home/you/homecloud
+```
+
+### 3. Configure
 
 ```bash
 cp photo_service/config.example.py photo_service/config.py
@@ -183,23 +199,25 @@ cp photo_service/config.example.py photo_service/config.py
 Edit `photo_service/config.py`:
 
 ```python
-BIND_HOST   = "100.x.x.x"                        # tailscale ip -4
-STORAGE_PATH = "/home/you/photos"                 # absolute path; create it first
-DB_PATH      = "/home/you/photos/photo_service.db"
+BIND_HOST    = "100.x.x.x"                         # tailscale ip -4
+STORAGE_PATH = "/home/you/homecloud"                # absolute path you created above
+DB_PATH      = "/home/you/homecloud/homecloud.db"
 ```
 
 > `config.py` is listed in `.gitignore` and is never committed.
 
-### 2. Install and run
+### 4. Install dependencies and run
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m photo_service
 ```
 
-The service starts on port 8000 at your Tailscale IP. Open `http://<BIND_HOST>:8000/gallery` from any device on the tailnet.
+The service starts on port 8000 at your Tailscale IP. Open `http://<BIND_HOST>:8000` from any device on the tailnet — you will see the HomeCloud home page with links to Photos and Audio Library.
 
-### 3. Start on boot (systemd)
+### 5. Start on boot (systemd — Linux only)
 
 Edit `systemd/photo-service.service` and set `WorkingDirectory` to the absolute path of this repo, then:
 
@@ -330,19 +348,58 @@ Tests use an in-memory SQLite database and a temporary directory — no real sto
 
 ---
 
-## Roadmap — HomeCloud series
+## Audio Library
 
-This service is the first in a series. The goal is to replace the cloud products I actually use with self-hosted alternatives I understand end to end.
+A file-transfer page for music and audiobooks, available at `http://<BIND_HOST>:8000/music` on the same HomeCloud service. No streaming, no playback — purpose-built to move audio files between your PC and phone over Tailscale.
 
-| Service | Status |
+### What it does
+
+| Feature | Detail |
 |---|---|
-| **Photo backup** (this repo) | 🔧 In progress |
-| Facial recognition — local ML, no cloud API | Planned |
-| Sort / filter by date, location, file type | Planned |
-| Additional HomeCloud services | Planned |
+| **Upload** | Drag a file picker on any browser on the tailnet — from PC or phone |
+| **Formats** | MP3, M4A, M4B, MP4 (audio-only) |
+| **Metadata** | Title, artist/author, album/book, year, and cover art extracted automatically from embedded tags |
+| **Music tab** | Browse by artist → album with cover art thumbnails |
+| **Audiobooks tab** | Browse by author → book title; M4B files with embedded chapter markers show a chapter list |
+| **Deduplication** | SHA-256 content deduplication — the same file uploaded twice is stored once |
+| **Download** | Tap any track or book to save it directly to your phone's Files, Apple Books, or music app |
+| **Edit metadata** | Fix titles, artist names, or categories after upload |
+| **File size limit** | 2 GB per file |
 
----
+### How to use it
 
-## License
+#### Transferring an audiobook (PC → iPhone)
 
-MIT
+1. Make sure Tailscale is running on both your PC and your iPhone.
+2. On your PC, open `http://<BIND_HOST>:8000/music` in a browser.
+3. Click **Upload**, pick your M4B (or M4A/MP4) file, and set category to **Audiobook**. The service extracts the title, author, and chapter list automatically.
+4. On your iPhone, open the same URL in Safari over Tailscale.
+5. Find the book under the **Audiobooks** tab and tap **Download**. Safari will prompt you to save the file — tap **Download** in the confirmation dialog.
+6. The file lands in the **Files** app under **Downloads**. From there you can share it directly to **Apple Books** (tap the file → Share → Books) or any other audiobook app that accepts M4B imports.
+
+> Chapter markers embedded in the M4B file are preserved — they will be visible once the book is opened in Apple Books or a compatible app.
+
+#### Transferring music (PC → iPhone)
+
+1. Upload your MP3, M4A, or MP4 file on your PC and set category to **Music**.
+2. On your iPhone, open the Music tab and tap **Download** next to the track.
+3. The file saves to Files → Downloads. You can then AirDrop it to yourself, open it in a third-party music app, or add it to Apple Music via the Files app.
+
+#### Phone → PC
+
+1. Open `http://<BIND_HOST>:8000/music` on your phone and tap **Upload**.
+2. Select the file from the Files app. Set the category and tap **Upload**.
+3. On your PC, find the file in the appropriate tab and click **Download**.
+
+#### Fixing metadata after upload
+
+If a file (especially a YouTube download) has messy tags, tap **Edit** next to any track or book to update the title, artist/author, album/book name, year, or category. Changes take effect immediately in the browser view.
+
+### Notes
+
+- **Chapter breaks** are read from M4B metadata — if the file has them, they appear in the chapter list. They are never fabricated.
+- **YouTube downloads** (MP3/M4A) are supported. The tags extracted from the file are displayed as-is; use the **Edit** button to clean them up.
+- **Cover art** is extracted from the embedded image in the file and shown as a thumbnail. If no image is embedded, no thumbnail is shown.
+- **Same file, different filename** — deduplication is based on file contents (SHA-256), not the filename. Uploading the same file twice under different names stores it once.
+- For quick one-off transfers where you don't want the file stored permanently, Tailscale's built-in [Taildrop](https://tailscale.com/kb/1106/taildrop) is a simpler option.
+

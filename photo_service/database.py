@@ -4,6 +4,7 @@ from sqlalchemy.orm import sessionmaker, Session
 from typing import Generator
 
 
+
 engine = create_engine(
     f"sqlite:///{config.DB_PATH}",
     connect_args={"check_same_thread": False, "timeout": 30},
@@ -75,6 +76,37 @@ face_embeddings = Table(
 Index("ix_face_embeddings_photo_hash", face_embeddings.c.photo_hash)
 Index("ix_face_embeddings_person_id", face_embeddings.c.person_id)
 
+audio_files = Table(
+    "audio_files",
+    metadata,
+    Column("hash", Text, primary_key=True),
+    Column("original_filename", Text),
+    Column("mime_type", Text),
+    Column("size_bytes", Integer),
+    Column("category", Text),          # 'music' or 'audiobook'
+    Column("title", Text),
+    Column("artist", Text, nullable=True),
+    Column("album", Text, nullable=True),
+    Column("year", Integer, nullable=True),
+    Column("track_number", Integer, nullable=True),
+    Column("has_cover_art", Integer),   # 1=True, 0=False
+    Column("has_chapters", Integer),    # 1=True, 0=False
+    Column("uploaded_at", DateTime),
+    Column("status", Text),
+)
+
+audio_chapters = Table(
+    "audio_chapters",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("file_hash", Text, nullable=False),
+    Column("chapter_number", Integer),
+    Column("title", Text),
+    Column("start_ms", Integer),
+)
+
+Index("ix_audio_chapters_file_hash", audio_chapters.c.file_hash)
+
 
 def _add_location_columns() -> None:
     """Safe migration: add city/state columns to existing photos tables."""
@@ -118,10 +150,47 @@ def _add_faces_tables() -> None:
         ))
 
 
+def _add_audio_tables() -> None:
+    """Safe migration: create audio_files and audio_chapters tables on existing DBs."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS audio_files (
+                hash TEXT PRIMARY KEY,
+                original_filename TEXT,
+                mime_type TEXT,
+                size_bytes INTEGER,
+                category TEXT,
+                title TEXT,
+                artist TEXT,
+                album TEXT,
+                year INTEGER,
+                track_number INTEGER,
+                has_cover_art INTEGER,
+                has_chapters INTEGER,
+                uploaded_at DATETIME,
+                status TEXT
+            )
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS audio_chapters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_hash TEXT NOT NULL,
+                chapter_number INTEGER,
+                title TEXT,
+                start_ms INTEGER
+            )
+        """))
+        conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_audio_chapters_file_hash "
+            "ON audio_chapters (file_hash)"
+        ))
+
+
 def create_tables() -> None:
     metadata.create_all(engine)
     _add_location_columns()
     _add_faces_tables()
+    _add_audio_tables()
 
 
 def get_db() -> Generator[Session, None, None]:
