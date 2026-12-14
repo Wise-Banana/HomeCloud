@@ -1,7 +1,5 @@
 # HomeCloud — Photo Service
 
-> I stopped trusting Google Photos with my memories. So I built my own.
-
 A self-hosted photo backup service running on a home Linux desktop, accessible from anywhere on my [Tailscale](https://tailscale.com) network — no open ports, no cloud dependency, no subscription. This is the first service in a series I'm building to replace cloud products I rely on with tools I understand and control.
 
 ---
