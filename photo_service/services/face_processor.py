@@ -16,7 +16,7 @@ try:
     import face_recognition
     import numpy as np
     _HAS_FACE_RECOGNITION = True
-except ImportError:
+except (ImportError, SystemExit):
     face_recognition = None  # type: ignore[assignment]
     np = None  # type: ignore[assignment]
     _HAS_FACE_RECOGNITION = False
