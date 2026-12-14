@@ -180,6 +180,7 @@ button:hover{{background:#444}}
     </select>
     <button onclick="toggleManageTags()">Tags</button>
     <button onclick="window.location='/faces'">Faces</button>
+    <button onclick="window.location='/music'">Music</button>
     <button id="btn-select" onclick="toggleSelectMode()">Select</button>
   </div>
 </div>

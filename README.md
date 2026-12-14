@@ -330,6 +330,45 @@ Tests use an in-memory SQLite database and a temporary directory — no real sto
 
 ---
 
+## Audio Library
+
+A file-transfer page for music and audiobooks, available at `http://<BIND_HOST>:8000/music` on the same HomeCloud service. No streaming, no playback — purpose-built to move audio files between your PC and phone over Tailscale.
+
+### What it does
+
+| Feature | Detail |
+|---|---|
+| **Upload** | Drag a file picker on any browser on the tailnet — from PC or phone |
+| **Formats** | MP3, M4A, M4B, MP4 (audio-only) |
+| **Metadata** | Title, artist/author, album/book, year, and cover art extracted automatically from embedded tags |
+| **Music tab** | Browse by artist → album with cover art thumbnails |
+| **Audiobooks tab** | Browse by author → book title; M4B files with embedded chapter markers show a chapter list |
+| **Deduplication** | SHA-256 content deduplication — the same file uploaded twice is stored once |
+| **Download** | Tap any track or book to save it directly to your phone's Files, Apple Books, or music app |
+| **Edit metadata** | Fix titles, artist names, or categories after upload |
+| **File size limit** | 2 GB per file |
+
+### How to use it
+
+**PC → Phone:**
+1. Open `http://<BIND_HOST>:8000/music` in a browser on your PC.
+2. Click **Upload**, select your files, and choose **Music** or **Audiobook**.
+3. On your phone, open the same URL over Tailscale, find the file, and tap the download link.
+
+**Phone → PC:**
+1. Open `http://<BIND_HOST>:8000/music` on your phone.
+2. Tap **Upload** and select a file from your Files app.
+3. Download it on your PC.
+
+### Notes
+
+- **Chapter breaks** are read from M4B metadata — if the file has them, they appear in the chapter list. They are never fabricated.
+- **YouTube downloads** (MP3/M4A) are accepted. Metadata is displayed as-is; use the edit button to clean up titles or artist names.
+- **Cover art** is extracted from the embedded image in the file and displayed as a thumbnail. If no image is embedded, no thumbnail is shown.
+- For quick one-off file transfers without storing the file permanently, Tailscale's built-in [Taildrop](https://tailscale.com/kb/1106/taildrop) is a simpler option.
+
+---
+
 ## Roadmap — HomeCloud series
 
 This service is the first in a series. The goal is to replace the cloud products I actually use with self-hosted alternatives I understand end to end.

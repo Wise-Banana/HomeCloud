@@ -1,6 +1,6 @@
 """
 Tests for gallery and media endpoints:
-  GET /           → 307 redirect to /gallery
+  GET /           → 200 HomeCloud home page with links to /gallery and /music
   GET /gallery    → HTMLResponse with photo grid + upload form
   GET /gallery/status → JSON list of all hashes with status and thumbnail_path
   GET /thumbnails/{hash} → FileResponse or 404
@@ -174,11 +174,13 @@ def test_get_media_returns_404_for_unknown_hash(client):
 
 
 # ---------------------------------------------------------------------------
-# GET / redirect
+# GET / home page
 # ---------------------------------------------------------------------------
 
 
-def test_root_redirects_to_gallery(client):
-    resp = client.get("/", follow_redirects=False)
-    assert resp.status_code == 307
-    assert resp.headers["location"] == "/gallery"
+def test_root_returns_home_page(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "HomeCloud" in resp.text
+    assert "/gallery" in resp.text
+    assert "/music" in resp.text
