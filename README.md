@@ -170,11 +170,27 @@ sequenceDiagram
 
 ### Prerequisites
 
+- Git
 - Python 3.13+
 - [Tailscale](https://tailscale.com) installed and running on the desktop
 - Your Tailscale IP: `tailscale ip -4`
 
-### 1. Configure
+### 1. Clone the repo
+
+```bash
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
+cd YOUR_REPO_NAME
+```
+
+### 2. Create a storage directory
+
+Pick a location where photos and audio files will be stored — an external drive works well. Create the directory before starting the service:
+
+```bash
+mkdir -p /home/you/homecloud
+```
+
+### 3. Configure
 
 ```bash
 cp photo_service/config.example.py photo_service/config.py
@@ -183,23 +199,25 @@ cp photo_service/config.example.py photo_service/config.py
 Edit `photo_service/config.py`:
 
 ```python
-BIND_HOST   = "100.x.x.x"                        # tailscale ip -4
-STORAGE_PATH = "/home/you/photos"                 # absolute path; create it first
-DB_PATH      = "/home/you/photos/photo_service.db"
+BIND_HOST    = "100.x.x.x"                         # tailscale ip -4
+STORAGE_PATH = "/home/you/homecloud"                # absolute path you created above
+DB_PATH      = "/home/you/homecloud/homecloud.db"
 ```
 
 > `config.py` is listed in `.gitignore` and is never committed.
 
-### 2. Install and run
+### 4. Install dependencies and run
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m photo_service
 ```
 
-The service starts on port 8000 at your Tailscale IP. Open `http://<BIND_HOST>:8000/gallery` from any device on the tailnet.
+The service starts on port 8000 at your Tailscale IP. Open `http://<BIND_HOST>:8000` from any device on the tailnet — you will see the HomeCloud home page with links to Photos and Audio Library.
 
-### 3. Start on boot (systemd)
+### 5. Start on boot (systemd — Linux only)
 
 Edit `systemd/photo-service.service` and set `WorkingDirectory` to the absolute path of this repo, then:
 
@@ -385,21 +403,3 @@ If a file (especially a YouTube download) has messy tags, tap **Edit** next to a
 - **Same file, different filename** — deduplication is based on file contents (SHA-256), not the filename. Uploading the same file twice under different names stores it once.
 - For quick one-off transfers where you don't want the file stored permanently, Tailscale's built-in [Taildrop](https://tailscale.com/kb/1106/taildrop) is a simpler option.
 
----
-
-## Roadmap — HomeCloud series
-
-This service is the first in a series. The goal is to replace the cloud products I actually use with self-hosted alternatives I understand end to end.
-
-| Service | Status |
-|---|---|
-| **Photo backup** (this repo) | 🔧 In progress |
-| Facial recognition — local ML, no cloud API | Planned |
-| Sort / filter by date, location, file type | Planned |
-| Additional HomeCloud services | Planned |
-
----
-
-## License
-
-MIT
