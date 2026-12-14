@@ -350,22 +350,40 @@ A file-transfer page for music and audiobooks, available at `http://<BIND_HOST>:
 
 ### How to use it
 
-**PC → Phone:**
-1. Open `http://<BIND_HOST>:8000/music` in a browser on your PC.
-2. Click **Upload**, select your files, and choose **Music** or **Audiobook**.
-3. On your phone, open the same URL over Tailscale, find the file, and tap the download link.
+#### Transferring an audiobook (PC → iPhone)
 
-**Phone → PC:**
-1. Open `http://<BIND_HOST>:8000/music` on your phone.
-2. Tap **Upload** and select a file from your Files app.
-3. Download it on your PC.
+1. Make sure Tailscale is running on both your PC and your iPhone.
+2. On your PC, open `http://<BIND_HOST>:8000/music` in a browser.
+3. Click **Upload**, pick your M4B (or M4A/MP4) file, and set category to **Audiobook**. The service extracts the title, author, and chapter list automatically.
+4. On your iPhone, open the same URL in Safari over Tailscale.
+5. Find the book under the **Audiobooks** tab and tap **Download**. Safari will prompt you to save the file — tap **Download** in the confirmation dialog.
+6. The file lands in the **Files** app under **Downloads**. From there you can share it directly to **Apple Books** (tap the file → Share → Books) or any other audiobook app that accepts M4B imports.
+
+> Chapter markers embedded in the M4B file are preserved — they will be visible once the book is opened in Apple Books or a compatible app.
+
+#### Transferring music (PC → iPhone)
+
+1. Upload your MP3, M4A, or MP4 file on your PC and set category to **Music**.
+2. On your iPhone, open the Music tab and tap **Download** next to the track.
+3. The file saves to Files → Downloads. You can then AirDrop it to yourself, open it in a third-party music app, or add it to Apple Music via the Files app.
+
+#### Phone → PC
+
+1. Open `http://<BIND_HOST>:8000/music` on your phone and tap **Upload**.
+2. Select the file from the Files app. Set the category and tap **Upload**.
+3. On your PC, find the file in the appropriate tab and click **Download**.
+
+#### Fixing metadata after upload
+
+If a file (especially a YouTube download) has messy tags, tap **Edit** next to any track or book to update the title, artist/author, album/book name, year, or category. Changes take effect immediately in the browser view.
 
 ### Notes
 
 - **Chapter breaks** are read from M4B metadata — if the file has them, they appear in the chapter list. They are never fabricated.
-- **YouTube downloads** (MP3/M4A) are accepted. Metadata is displayed as-is; use the edit button to clean up titles or artist names.
-- **Cover art** is extracted from the embedded image in the file and displayed as a thumbnail. If no image is embedded, no thumbnail is shown.
-- For quick one-off file transfers without storing the file permanently, Tailscale's built-in [Taildrop](https://tailscale.com/kb/1106/taildrop) is a simpler option.
+- **YouTube downloads** (MP3/M4A) are supported. The tags extracted from the file are displayed as-is; use the **Edit** button to clean them up.
+- **Cover art** is extracted from the embedded image in the file and shown as a thumbnail. If no image is embedded, no thumbnail is shown.
+- **Same file, different filename** — deduplication is based on file contents (SHA-256), not the filename. Uploading the same file twice under different names stores it once.
+- For quick one-off transfers where you don't want the file stored permanently, Tailscale's built-in [Taildrop](https://tailscale.com/kb/1106/taildrop) is a simpler option.
 
 ---
 
